@@ -1,0 +1,13 @@
+{
+  "name": "web-terminal",
+  "version": "1.0.0",
+  "description": "Localhost web terminal for Windows 11",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.16.0",
+    "node-pty": "^1.0.0"
+  }
+}

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WEB TERM //</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap');
+
+    :root {
+      --green: #39ff14;
+      --dim-green: #1a7a08;
+      --bg: #0a0a0a;
+      --panel: #0d0d0d;
+      --border: #1f3a1a;
+      --amber: #ffb000;
+      --red: #ff3c3c;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      background: var(--bg);
+      color: var(--green);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-family: 'Share Tech Mono', monospace;
+    }
+
+    /* scanlines */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px, transparent 3px,
+        rgba(0,0,0,0.07) 3px, rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* vignette */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.65) 100%);
+      pointer-events: none;
+      z-index: 998;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .dots { display: flex; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; }
+    .dot-r { background: #ff5f56; }
+    .dot-y { background: #ffbd2e; }
+    .dot-g { background: #27c93f; }
+
+    header h1 {
+      font-family: 'VT323', monospace;
+      font-size: 22px;
+      letter-spacing: 4px;
+      color: var(--green);
+      text-shadow: 0 0 8px var(--green);
+      flex: 1;
+      text-align: center;
+    }
+
+    .status-bar { font-size: 11px; color: var(--dim-green); display: flex; gap: 16px; align-items: center; }
+    #conn-status { transition: color .3s; }
+    #conn-status.connected    { color: var(--green); text-shadow: 0 0 6px var(--green); }
+    #conn-status.disconnected { color: var(--red); }
+    #conn-status.connecting   { color: var(--amber); }
+
+    /* xterm container */
+    #terminal-container {
+      flex: 1;
+      overflow: hidden;
+      padding: 6px 8px;
+    }
+
+    /* override xterm background to match our theme */
+    .xterm { height: 100%; }
+    .xterm-viewport { background: transparent !important; }
+    .xterm-screen  { background: transparent !important; }
+
+    @keyframes glitch {
+      0%   { text-shadow: 2px 0 var(--amber), -2px 0 #00f; }
+      25%  { text-shadow: -2px 0 var(--amber), 2px 0 #00f; }
+      100% { text-shadow: 0 0 8px var(--green); }
+    }
+    .glitch { animation: glitch .4s steps(2) forwards; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="dots">
+    <div class="dot dot-r"></div>
+    <div class="dot dot-y"></div>
+    <div class="dot dot-g"></div>
+  </div>
+  <h1>// WEB TERM //</h1>
+  <div class="status-bar">
+    <span id="conn-status" class="connecting">⬤ CONNECTING</span>
+    <span id="shell-info">PowerShell + PTY</span>
+  </div>
+</header>
+
+<div id="terminal-container"></div>
+
+<script>
+  // ── xterm.js setup ───────────────────────────────────────────────────────
+  const term = new Terminal({
+    fontFamily: '"Cascadia Code", "Fira Code", "Share Tech Mono", monospace',
+    fontSize: 13,
+    lineHeight: 1.4,
+    theme: {
+      background:  '#0a0a0a',
+      foreground:  '#c0c0c0',
+      cursor:      '#39ff14',
+      cursorAccent:'#0a0a0a',
+      black:       '#000000',
+      red:         '#ff3c3c',
+      green:       '#39ff14',
+      yellow:      '#ffb000',
+      blue:        '#4d9fff',
+      magenta:     '#c678dd',
+      cyan:        '#56b6c2',
+      white:       '#d0d0d0',
+      brightBlack: '#555555',
+      brightRed:   '#ff6b6b',
+      brightGreen: '#98c379',
+      brightYellow:'#e5c07b',
+      brightBlue:  '#61afef',
+      brightMagenta:'#c678dd',
+      brightCyan:  '#56b6c2',
+      brightWhite: '#ffffff',
+    },
+    allowTransparency: true,
+    scrollback: 5000,
+    cursorBlink: true,
+    cursorStyle: 'block',
+  });
+
+  const fitAddon = new FitAddon.FitAddon();
+  term.loadAddon(fitAddon);
+  term.open(document.getElementById('terminal-container'));
+  fitAddon.fit();
+
+  // Refit on window resize + notify server
+  window.addEventListener('resize', () => {
+    fitAddon.fit();
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'resize', data: { cols: term.cols, rows: term.rows } }));
+    }
+  });
+
+  // ── WebSocket ────────────────────────────────────────────────────────────
+  const status = document.getElementById('conn-status');
+  const h1     = document.querySelector('header h1');
+  let ws;
+
+  function connect() {
+    ws = new WebSocket('ws://127.0.0.1:3000');
+
+    ws.onopen = () => {
+      status.textContent = '⬤ CONNECTED';
+      status.className = 'connected';
+      h1.classList.add('glitch');
+      setTimeout(() => h1.classList.remove('glitch'), 500);
+      // send initial size
+      ws.send(JSON.stringify({ type: 'resize', data: { cols: term.cols, rows: term.rows } }));
+    };
+
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'output' || msg.type === 'error') {
+        term.write(msg.data);   // xterm handles all ANSI escape codes
+      }
+      if (msg.type === 'exit') {
+        term.write('\r\n\x1b[33m[Session ended — refresh to reconnect]\x1b[0m\r\n');
+      }
+    };
+
+    ws.onclose = () => {
+      status.textContent = '⬤ DISCONNECTED';
+      status.className = 'disconnected';
+      term.write('\r\n\x1b[31m[Connection lost — refresh to reconnect]\x1b[0m\r\n');
+    };
+
+    ws.onerror = () => {
+      term.write('\r\n\x1b[31m[WebSocket error — is server.js running?]\x1b[0m\r\n');
+    };
+  }
+
+  // xterm captures all keyboard input — pipe it straight to the PTY
+  term.onData((data) => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'input', data }));
+    }
+  });
+
+  term.focus();
+  connect();
+</script>
+</body>
+</html>
+
